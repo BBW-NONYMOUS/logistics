@@ -23,8 +23,10 @@ The Apache web server in XAMPP is not needed because this is a desktop app.
    `jdbc:mysql://localhost:3306/logistics_db`, user `root`, blank password. Set
    `LOGISTICS_DB_URL`, `LOGISTICS_DB_USER`, and `LOGISTICS_DB_PASSWORD` in the
    environment for a different database account or server.
-3. In PowerShell, run `./run.ps1`. If the driver is outside the local Maven cache,
-   use `./run.ps1 -JdbcJar C:\path\to\mysql-connector-j.jar`. You can also pass
+3. In PowerShell, run
+   `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\run.ps1`.
+   If the driver is outside the local Maven cache, pass
+   `-JdbcJar C:\path\to\mysql-connector-j.jar`. You can also pass
    `-JavaHome C:\path\to\jdk`.
 
 The login screen is the entry point. Sign in with an existing account in the
@@ -34,6 +36,12 @@ publish their passwords.
 Public sign-up creates Viewer accounts. Administrators can create Admin or
 Supply Personnel accounts from **User → Accounts → Add User**. Inactive accounts
 cannot sign in.
+
+To create temporary accounts for all three roles on a local database, run
+`powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\setup-demo-accounts.ps1`.
+It prints a new random password for `demo_admin`,
+`demo_staff`, and `demo_viewer`. Save those passwords privately. Running the
+script again resets them. No demo password is stored in the repository.
 
 ## Workflow
 
