@@ -394,7 +394,7 @@ private void updateNavigationButtons(
     }//GEN-LAST:event_Outbound1ActionPerformed
 
     private void TransactionActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_TransactionActionPerformed
-        Nav.go(this, new Transactionss());
+        Nav.go(this, new Transaction());
     }//GEN-LAST:event_TransactionActionPerformed
 
     private void SuppliesPerCampusActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_SuppliesPerCampusActionPerformed
@@ -423,175 +423,59 @@ private void updateNavigationButtons(
     }//GEN-LAST:event_QuantityActionPerformed
 
     private void ConfirmActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_ConfirmActionPerformed
-    String itemName = Item.getText().trim();
-String category = Category.getSelectedItem().toString();
-String source = Source.getSelectedItem().toString();
-String quantityStr = Quantity.getText().trim();
-
-if (itemName.isEmpty() || quantityStr.isEmpty()) {
-    javax.swing.JOptionPane.showMessageDialog(this,
-        "Item and Quantity are required.");
-    return;
-}
-if (category.equals("Select Category")) {
-    javax.swing.JOptionPane.showMessageDialog(this,
-        "Please select a category.");
-    return;
-}
-if (source.equals("Sources........") || source.trim().isEmpty()
-        || source.equals("Campuses:") || source.equals("Other Source:")) {
-    javax.swing.JOptionPane.showMessageDialog(this,
-        "Please select a source.");
-    return;
-}
-
-// Ask for name if Supplier or Donor
-String sourceName = Source.getClientProperty("sourceName") != null
-    ? Source.getClientProperty("sourceName").toString()
-    : Source.getSelectedItem().toString();
-
-if (sourceName.equals("Sources........") || sourceName.isEmpty()) {
-    javax.swing.JOptionPane.showMessageDialog(this,
-        "Please select a source.");
-    return;
-}
-
-int quantity;
-try {
-    quantity = Integer.parseInt(quantityStr);
-} catch (NumberFormatException e) {
-    javax.swing.JOptionPane.showMessageDialog(this,
-        "Quantity must be a number.");
-    return;
-}
-
-try (java.sql.Connection con = DBConnection.getConnection()) {
-
-    // Get or create item
-    int itemId = -1;
-    String itemSql = "SELECT id FROM items WHERE name = ?";
-    try (java.sql.PreparedStatement ps = con.prepareStatement(itemSql)) {
-        ps.setString(1, itemName);
-        try (java.sql.ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) {
-                itemId = rs.getInt(1);
-            } else {
-                String insertItem = "INSERT INTO items "
-                    + "(item_code, name, category, unit) VALUES (?, ?, ?, 'pcs')";
-                try (java.sql.PreparedStatement pi =
-                        con.prepareStatement(insertItem,
-                        java.sql.Statement.RETURN_GENERATED_KEYS)) {
-                    pi.setString(1, "ITM" + System.currentTimeMillis());
-                    pi.setString(2, itemName);
-                    pi.setString(3, category);
-                    pi.executeUpdate();
-                    try (java.sql.ResultSet rk = pi.getGeneratedKeys()) {
-                        if (rk.next()) itemId = rk.getInt(1);
-                    }
-                }
-            }
+        String itemName = Item.getText().trim();
+        String quantityText = Quantity.getText().trim();
+        String category = String.valueOf(Category.getSelectedItem());
+        String source = String.valueOf(Source.getSelectedItem());
+        if (itemName.isEmpty() || "Select Category".equals(category)
+                || source.startsWith("Sources") || source.equals("Campuses:")
+                || source.equals("Other Source:")) {
+            javax.swing.JOptionPane.showMessageDialog(this, "Enter an item, category, and source.");
+            return;
         }
-    }
-
-    // Get location from Session
-    int locationId = Session.locationId;
-    // Tukuyin ang source_id mula sa PINILI ng user
-int sourceId;
-String savedSourceName = null;
-
-if (source.equals("Supplier")) {
-    sourceId = 6;                    // Sample Supplier Inc.
-    savedSourceName = sourceName;    // "Supplier: <pangalan>"
-} else if (source.equals("Donor")) {
-    sourceId = 7;                    // External Recipient
-    savedSourceName = sourceName;    // "Donor: <pangalan>"
-} else {
-    sourceId = getLocationId(con, source);   // hal. "Isulan Campus" -> 2
-    if (sourceId == 0) {
-        javax.swing.JOptionPane.showMessageDialog(this, "Campus not found: " + source);
-        return;
-    }
-    if (sourceId == locationId) {
-        javax.swing.JOptionPane.showMessageDialog(this,
-            "Your own campus cannot serve as the source.");
-        return;
-    }
-}
-
-    // Generate ref_no
-    String itemCode = generateItemCode(itemName);
-    String refNo = generateRefNo(con, itemCode);
-    
-
-    // Current date and time
-    String now = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss")
-        .format(new java.util.Date());
-
-    // Save transaction
-    String txSql = "INSERT INTO transactions (ref_no, type, item_id, quantity, "
-         + "source_id, destination_id, source_name, purpose, "
-         + "status, created_by) "
-         + "VALUES (?, 'Inbound', ?, ?, ?, ?, ?, ?, 'Delivered', ?)";
-try (java.sql.PreparedStatement ps = con.prepareStatement(txSql)) {
-    ps.setString(1, refNo);
-    ps.setInt(2, itemId);
-    ps.setInt(3, quantity);
-    ps.setInt(4, sourceId);          // galing sa PINILI mong source
-    ps.setInt(5, locationId);        // campus ng user na tumanggap
-    ps.setString(6, savedSourceName);// supplier/donor name, NULL kung campus
-    ps.setString(7, category);
-    ps.setInt(8, Session.userId);
-    ps.executeUpdate();
-}
-
-    // Update or insert inventory
-    String checkInv = "SELECT quantity FROM inventory "
-                    + "WHERE item_id = ? AND location_id = ?";
-    try (java.sql.PreparedStatement ps = con.prepareStatement(checkInv)) {
-        ps.setInt(1, itemId);
-        ps.setInt(2, locationId);
-        try (java.sql.ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) {
-                int newQty = rs.getInt(1) + quantity;
-                String upd = "UPDATE inventory SET quantity = ? "
-                           + "WHERE item_id = ? AND location_id = ?";
-                try (java.sql.PreparedStatement pu = con.prepareStatement(upd)) {
-                    pu.setInt(1, newQty);
-                    pu.setInt(2, itemId);
-                    pu.setInt(3, locationId);
-                    pu.executeUpdate();
-                }
-            } else {
-                String ins = "INSERT INTO inventory "
-                           + "(item_id, location_id, quantity) VALUES (?, ?, ?)";
-                try (java.sql.PreparedStatement pi = con.prepareStatement(ins)) {
-                    pi.setInt(1, itemId);
-                    pi.setInt(2, locationId);
-                    pi.setInt(3, quantity);
-                    pi.executeUpdate();
-                }
-            }
+        int quantity;
+        try {
+            quantity = Integer.parseInt(quantityText);
+            if (quantity <= 0) throw new NumberFormatException();
+        } catch (NumberFormatException error) {
+            javax.swing.JOptionPane.showMessageDialog(this, "Quantity must be a positive whole number.");
+            return;
         }
-    }
-
-javax.swing.JOptionPane.showMessageDialog(this,
-    "Inbound saved!\nReference: " + refNo
-    + "\nSource: " + sourceName);
-    
-    javax.swing.JOptionPane.showMessageDialog(this,
-        "Inbound saved!\nReference: " + refNo
-        + "\nSource: " + sourceName);
-
-    Item.setText("");
-    Category.setSelectedIndex(0);
-    Source.setSelectedIndex(0);
-    Quantity.setText("");
-    Nav.go(this, new Inventory());
-
-} catch (Exception e) {
-    javax.swing.JOptionPane.showMessageDialog(this,
-        "Error: " + e.getMessage());
-}
+        if (Session.locationId <= 0 || Session.userId <= 0 || "Viewer".equals(Session.role)) {
+            javax.swing.JOptionPane.showMessageDialog(this, "Sign in with a campus supply account.");
+            return;
+        }
+        try {
+            int sourceId;
+            String sourceName = null;
+            if ("Supplier".equals(source) || "Donor".equals(source)) {
+                Object savedName = Source.getClientProperty("sourceName");
+                if (savedName == null || savedName.toString().trim().isEmpty()) {
+                    javax.swing.JOptionPane.showMessageDialog(this, "Enter the supplier or donor name.");
+                    return;
+                }
+                sourceName = savedName.toString();
+                sourceId = MovementService.externalLocation(
+                        "Supplier".equals(source) ? "Supplier" : "External");
+            } else {
+                try (java.sql.Connection con = DBConnection.getConnection()) {
+                    sourceId = getLocationId(con, source);
+                }
+                if (sourceId <= 0) throw new java.sql.SQLException("Source campus not found.");
+            }
+            String ref = MovementService.receive(itemName, category, quantity, sourceId,
+                    Session.locationId, sourceName, Session.userId);
+            javax.swing.JOptionPane.showMessageDialog(this,
+                    "Inbound saved. Reference: " + ref);
+            Item.setText("");
+            Quantity.setText("");
+            Category.setSelectedIndex(0);
+            Source.setSelectedIndex(0);
+            Nav.go(this, new Inventory());
+        } catch (Exception error) {
+            javax.swing.JOptionPane.showMessageDialog(this, error.getMessage(),
+                    "Inbound could not be saved", javax.swing.JOptionPane.ERROR_MESSAGE);
+        }
     }//GEN-LAST:event_ConfirmActionPerformed
 
     private void ItemActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_ItemActionPerformed

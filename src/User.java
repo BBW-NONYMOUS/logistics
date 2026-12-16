@@ -27,6 +27,13 @@ public class User extends javax.swing.JFrame {
     return;
 }
         loadUsers("", "Select Role");
+        javax.swing.JMenuBar menu = new javax.swing.JMenuBar();
+        javax.swing.JMenu accounts = new javax.swing.JMenu("Accounts");
+        javax.swing.JMenuItem addUser = new javax.swing.JMenuItem("Add User");
+        addUser.addActionListener(event -> Nav.go(this, new SignUp()));
+        accounts.add(addUser);
+        menu.add(accounts);
+        setJMenuBar(menu);
     }
 
     private void highlightNavigation(String currentPage) {
@@ -396,7 +403,7 @@ private void updateNavigationButtons(
     }//GEN-LAST:event_OutboundActionPerformed
 
     private void TransactionActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_TransactionActionPerformed
-        Nav.go(this, new Transactionss());
+        Nav.go(this, new Transaction());
     }//GEN-LAST:event_TransactionActionPerformed
 
     private void SuppliesPerCampusActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_SuppliesPerCampusActionPerformed

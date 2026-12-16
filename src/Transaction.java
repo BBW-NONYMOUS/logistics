@@ -36,6 +36,7 @@ public class Transaction extends javax.swing.JFrame {
     public Transaction() {
         initComponents();
         highlightNavigation("Transaction");
+        loadAvailablePeriods();
         loadTransactionSummary();
         // Table stays blank until button clicked
     }
@@ -608,12 +609,24 @@ private void updateNavigationButtons(
             return;
         }
 
-        String period = month == null ? null : month.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH);
+        String period = month == null ? null : month.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+                + " " + month.getYear();
+        DefaultTableModel snapshot = new DefaultTableModel();
+        for (int column = 0; column < rows.getColumnCount(); column++) {
+            snapshot.addColumn(rows.getColumnName(column));
+        }
+        for (int row = 0; row < rows.getRowCount(); row++) {
+            Object[] values = new Object[rows.getColumnCount()];
+            for (int column = 0; column < values.length; column++) {
+                values[column] = rows.getValueAt(row, column);
+            }
+            snapshot.addRow(values);
+        }
         btnReport.setEnabled(false);
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() throws Exception {
-                TransactionPdfReport.save(report, replace, type, period, campus.name, rows);
+                TransactionPdfReport.save(report, replace, type, period, campus.name, snapshot);
                 return null;
             }
 
@@ -623,6 +636,15 @@ private void updateNavigationButtons(
                 try {
                     get();
                     JOptionPane.showMessageDialog(Transaction.this, "PDF saved to:\n" + report);
+                    if (java.awt.Desktop.isDesktopSupported()
+                            && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.OPEN)) {
+                        try {
+                            java.awt.Desktop.getDesktop().open(report.toFile());
+                        } catch (java.io.IOException openError) {
+                            JOptionPane.showMessageDialog(Transaction.this,
+                                    "Open the saved PDF to print it:\n" + report);
+                        }
+                    }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     showPdfError(e);
@@ -665,12 +687,38 @@ private void updateNavigationButtons(
 
     private YearMonth selectedMonth() {
         Object selection = cmbMonth.getSelectedItem();
-        for (Month month : Month.values()) {
-            if (month.getDisplayName(TextStyle.FULL, Locale.ENGLISH).equals(selection)) {
-                return YearMonth.of(LocalDate.now().getYear(), month);
+        if (selection != null) {
+            try {
+                return YearMonth.parse(selection.toString(),
+                        java.time.format.DateTimeFormatter.ofPattern("MMMM uuuu", Locale.ENGLISH));
+            } catch (java.time.format.DateTimeParseException ignored) {
+                // The placeholder and All Month have no date range.
             }
         }
         return null;
+    }
+
+    private void loadAvailablePeriods() {
+        javax.swing.DefaultComboBoxModel<String> periods = new javax.swing.DefaultComboBoxModel<>();
+        periods.addElement("Select Month");
+        periods.addElement(ALL_MONTHS);
+        String sql = "SELECT DISTINCT YEAR(created_at) AS yr, MONTH(created_at) AS mon "
+                + "FROM transactions WHERE source_id = ? OR destination_id = ? "
+                + "ORDER BY yr DESC, mon DESC";
+        try (Connection con = DBConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, Session.locationId);
+            ps.setInt(2, Session.locationId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    periods.addElement(YearMonth.of(rs.getInt("yr"), rs.getInt("mon"))
+                            .format(java.time.format.DateTimeFormatter.ofPattern("MMMM uuuu", Locale.ENGLISH)));
+                }
+            }
+        } catch (Exception error) {
+            JOptionPane.showMessageDialog(this, "Could not load report periods: " + error.getMessage());
+        }
+        cmbMonth.setModel(periods);
     }
 
     /**
@@ -718,7 +766,7 @@ private void updateNavigationButtons(
         }
 
         String sqlIn = "SELECT COUNT(*) FROM transactions "
-                + "WHERE destination_id = ? AND type IN ('Inbound', 'Outbound')";
+                + "WHERE destination_id = ? AND type IN ('Inbound', 'Outbound', 'Transfer')";
         String sqlOut = "SELECT COUNT(*) FROM transactions "
                 + "WHERE type = 'Outbound' AND source_id = ?";
 
@@ -755,7 +803,7 @@ private void updateNavigationButtons(
 
     private Campus loadTransactionTable(String type, YearMonth month) {
         DefaultTableModel model = new DefaultTableModel(
-                new String[]{"Date", "Item", "Quantity", "From / To", "Processed By"}, 0) {
+                new String[]{"Date", "Reference", "Item", "Quantity", "From / To", "Processed By"}, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -769,11 +817,11 @@ private void updateNavigationButtons(
         String locationColumn = outbound ? "t.destination_id" : "t.source_id";
         String campusFilter = outbound
                 ? "t.type = 'Outbound' AND t.source_id = ?"
-                : "t.type IN ('Inbound', 'Outbound') AND t.destination_id = ?";
+                : "t.type IN ('Inbound', 'Outbound', 'Transfer') AND t.destination_id = ?";
         String dateFilter = month == null ? "" : " AND t.created_at >= ? AND t.created_at < ?";
 
         String sql = "SELECT DATE_FORMAT(t.created_at, '%d/%m/%Y %h:%i %p'), "
-                + "i.name, t.quantity, " + direction + ", u.full_name "
+                + "t.ref_no, i.name, t.quantity, " + direction + ", u.full_name "
                 + "FROM transactions t "
                 + "JOIN items i ON t.item_id = i.id "
                 + "LEFT JOIN locations l ON " + locationColumn + " = l.id "
@@ -800,8 +848,8 @@ private void updateNavigationButtons(
                 try (ResultSet rows = statement.executeQuery()) {
                     while (rows.next()) {
                         model.addRow(new Object[]{
-                            rows.getString(1), rows.getString(2), rows.getInt(3),
-                            rows.getString(4), rows.getString(5)
+                            rows.getString(1), rows.getString(2), rows.getString(3),
+                            rows.getInt(4), rows.getString(5), rows.getString(6)
                         });
                     }
                 }

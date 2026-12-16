@@ -177,7 +177,7 @@ if (user.isEmpty() || pass.isEmpty()) {
 String sql = "SELECT u.id, u.username, u.full_name, u.role, u.location_id, l.name AS campus "
            + "FROM users u "
            + "LEFT JOIN locations l ON u.location_id = l.id "
-           + "WHERE u.username = ? AND u.password_hash = ?";
+           + "WHERE u.username = ? AND u.password_hash = ? AND u.active = 1";
 
 try (java.sql.Connection con = DBConnection.getConnection();
      java.sql.PreparedStatement ps = con.prepareStatement(sql)) {

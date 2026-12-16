@@ -14,6 +14,10 @@ public class SignUp extends javax.swing.JFrame {
      */
     public SignUp() {
         initComponents();
+        if (!"Admin".equals(Session.role)) {
+            cmbRole.setModel(new javax.swing.DefaultComboBoxModel<>(
+                    new String[] {"Viewer"}));
+        }
         loadCampuses();
     }
 
@@ -266,6 +270,10 @@ public class SignUp extends javax.swing.JFrame {
 String fullName = txtFullName.getText().trim();
 String username = txtUsername.getText().trim();
 String role = cmbRole.getSelectedItem().toString();
+if (!"Admin".equals(Session.role) && !"Viewer".equals(role)) {
+    javax.swing.JOptionPane.showMessageDialog(this, "Only an administrator can create staff accounts.");
+    return;
+}
 String campus = cmbCampus.getSelectedItem().toString();
 if (campus.equals("Select Campus")) {
     javax.swing.JOptionPane.showMessageDialog(this,
@@ -316,10 +324,7 @@ ps.setInt(5, locationId);
 
     javax.swing.JOptionPane.showMessageDialog(this,
         "Account created successfully!");
-    Login login = new Login();
-    login.setLocationRelativeTo(this);
-    login.setVisible(true);
-    this.dispose();
+    Nav.go(this, "Admin".equals(Session.role) ? new User() : new Login());
 
 } catch (java.sql.SQLIntegrityConstraintViolationException e) {
     javax.swing.JOptionPane.showMessageDialog(this,
@@ -332,7 +337,7 @@ ps.setInt(5, locationId);
     }//GEN-LAST:event_btnCreateActionPerformed
 
     private void btnCancelActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCancelActionPerformed
-    Nav.go(this, new Login());
+    Nav.go(this, "Admin".equals(Session.role) ? new User() : new Login());
     }//GEN-LAST:event_btnCancelActionPerformed
 
     private void cmbCampusActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_cmbCampusActionPerformed

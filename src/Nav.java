@@ -14,6 +14,9 @@ public class Nav {
         from.dispose();
     }
     public static void logout(javax.swing.JFrame from) {
+        Session.userId = 0;
+        Session.locationId = 0;
+        Session.campus = null;
         Session.role = null;
         Session.fullName = null;
         go(from, new Login());

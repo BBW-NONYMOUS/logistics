@@ -266,11 +266,8 @@ try (java.sql.Connection con = DBConnection.getConnection();
             }
         }
 
-        // Open the Login page
-        Login login = new Login();
-
-        login.setLocationRelativeTo(null);
-        login.setVisible(true);
+        // Clear the signed-in account before returning to login.
+        Nav.logout(this);
 }
     }//GEN-LAST:event_btnLogoutActionPerformed
 

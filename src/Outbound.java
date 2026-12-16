@@ -397,7 +397,7 @@ private void updateNavigationButtons(
     }//GEN-LAST:event_Outbound1ActionPerformed
 
     private void TransactionActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_TransactionActionPerformed
-        Nav.go(this, new Transactionss());
+        Nav.go(this, new Transaction());
     }//GEN-LAST:event_TransactionActionPerformed
 
     private void SuppliesPerCampusActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_SuppliesPerCampusActionPerformed
@@ -422,140 +422,46 @@ private void updateNavigationButtons(
     }//GEN-LAST:event_Inventory1ActionPerformed
 
     private void ConfirmActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_ConfirmActionPerformed
-    String itemName = Item.getText().trim();
-String quantityStr = Quantity.getText().trim();
-String destCampus = Campus.getSelectedItem().toString().trim();
-String purpose = PurposeRemarks.getText().trim();
-
-if (itemName.isEmpty() || quantityStr.isEmpty()) {
-    javax.swing.JOptionPane.showMessageDialog(this, "Item and Quantity are required.");
-    return;
-}
-if (Campus.getSelectedIndex() <= 0 || destCampus.equals("Select Campus") || destCampus.isEmpty()) {
-    javax.swing.JOptionPane.showMessageDialog(this, "Please select destination campus.");
-    return;
-}
-
-int quantity;
-try {
-    quantity = Integer.parseInt(quantityStr);
-} catch (NumberFormatException e) {
-    javax.swing.JOptionPane.showMessageDialog(this, "Quantity must be a number.");
-    return;
-}
-if (quantity <= 0) {
-    javax.swing.JOptionPane.showMessageDialog(this, "Quantity must be greater than 0.");
-    return;
-}
-
-try (java.sql.Connection con = DBConnection.getConnection()) {
-
-    int sourceId = Session.locationId;
-    if (sourceId == 0) {
-        javax.swing.JOptionPane.showMessageDialog(this, "Your account has no campus assigned.");
-        return;
-    }
-
-    // Item (dapat nasa items na)
-    int itemId = -1;
-    try (java.sql.PreparedStatement ps = con.prepareStatement("SELECT id FROM items WHERE name = ?")) {
-        ps.setString(1, itemName);
-        try (java.sql.ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) {
-                itemId = rs.getInt(1);
-            } else {
-                javax.swing.JOptionPane.showMessageDialog(this,
-                    "Item not found. Please receive it via Inbound first.");
-                return;
+        String itemName = Item.getText().trim();
+        String destination = String.valueOf(Campus.getSelectedItem()).trim();
+        if (itemName.isEmpty() || Campus.getSelectedIndex() <= 0) {
+            javax.swing.JOptionPane.showMessageDialog(this, "Enter an item and destination campus.");
+            return;
+        }
+        int quantity;
+        try {
+            quantity = Integer.parseInt(Quantity.getText().trim());
+            if (quantity <= 0) throw new NumberFormatException();
+        } catch (NumberFormatException error) {
+            javax.swing.JOptionPane.showMessageDialog(this, "Quantity must be a positive whole number.");
+            return;
+        }
+        if (Session.locationId <= 0 || Session.userId <= 0 || "Viewer".equals(Session.role)) {
+            javax.swing.JOptionPane.showMessageDialog(this, "Sign in with a campus supply account.");
+            return;
+        }
+        try (java.sql.Connection con = DBConnection.getConnection()) {
+            int destinationId = 0;
+            try (java.sql.PreparedStatement ps = con.prepareStatement(
+                    "SELECT id FROM locations WHERE name = ? AND is_external = 0")) {
+                ps.setString(1, destination);
+                try (java.sql.ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) destinationId = rs.getInt(1);
+                }
             }
+            if (destinationId == 0) throw new java.sql.SQLException("Destination campus not found.");
+            String ref = MovementService.send(itemName, quantity, Session.locationId,
+                    destinationId, PurposeRemarks.getText().trim(), Session.userId);
+            javax.swing.JOptionPane.showMessageDialog(this,
+                    "Outbound saved. Reference: " + ref);
+            Item.setText("");
+            Quantity.setText("");
+            PurposeRemarks.setText("");
+            Campus.setSelectedIndex(0);
+        } catch (Exception error) {
+            javax.swing.JOptionPane.showMessageDialog(this, error.getMessage(),
+                    "Outbound could not be saved", javax.swing.JOptionPane.ERROR_MESSAGE);
         }
-    }
-
-    // Destination campus id at pangalan ng source campus
-    int destId = 0;
-    try (java.sql.PreparedStatement ps = con.prepareStatement("SELECT id FROM locations WHERE name = ?")) {
-        ps.setString(1, destCampus);
-        try (java.sql.ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) destId = rs.getInt(1);
-        }
-    }
-    if (destId == 0) {
-        javax.swing.JOptionPane.showMessageDialog(this, "Campus not found: " + destCampus);
-        return;
-    }
-    if (destId == sourceId) {
-        javax.swing.JOptionPane.showMessageDialog(this, "Hindi puwedeng i-send sa sarili mong campus.");
-        return;
-    }
-
-    String sourceCampus = "";
-    try (java.sql.PreparedStatement ps = con.prepareStatement("SELECT name FROM locations WHERE id = ?")) {
-        ps.setInt(1, sourceId);
-        try (java.sql.ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) sourceCampus = rs.getString(1);
-        }
-    }
-
-    // Stock ng campus ko = natanggap - ipinadala (mula sa transactions)
-    int currentStock = 0;
-    String stockSql = "SELECT COALESCE(SUM(CASE WHEN destination_id = ? THEN quantity ELSE 0 END),0) "
-                    + "- COALESCE(SUM(CASE WHEN source_id = ? AND type IN ('Outbound','Transfer') "
-                    + "THEN quantity ELSE 0 END),0) "
-                    + "FROM transactions WHERE item_id = ?";
-    try (java.sql.PreparedStatement ps = con.prepareStatement(stockSql)) {
-        ps.setInt(1, sourceId);
-        ps.setInt(2, sourceId);
-        ps.setInt(3, itemId);
-        try (java.sql.ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) currentStock = rs.getInt(1);
-        }
-    }
-    if (currentStock <= 0) {
-        javax.swing.JOptionPane.showMessageDialog(this,
-            "No stock found for " + itemName + " at " + sourceCampus);
-        return;
-    }
-    if (currentStock < quantity) {
-        javax.swing.JOptionPane.showMessageDialog(this,
-            "Not enough stock!\nAvailable: " + currentStock + "\nRequested: " + quantity);
-        return;
-    }
-
-    // Ref no
-    String itemCode = generateItemCodeOut(itemName);
-    String refNo = generateRefNoOut(con, itemCode);
-    String now = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date());
-
-    // ISANG row lang: Outbound ng nagpadala, Inbound na ito sa tumanggap
-    String txSql = "INSERT INTO transactions (ref_no, type, item_id, quantity, "
-                 + "source_id, destination_id, purpose, status, created_by) "
-                 + "VALUES (?, 'Outbound', ?, ?, ?, ?, ?, 'Delivered', ?)";
-    try (java.sql.PreparedStatement ps = con.prepareStatement(txSql)) {
-        ps.setString(1, refNo);
-        ps.setInt(2, itemId);
-        ps.setInt(3, quantity);
-        ps.setInt(4, sourceId);
-        ps.setInt(5, destId);
-        ps.setString(6, purpose);
-        ps.setInt(7, Session.userId);
-        ps.executeUpdate();
-    }
-
-    javax.swing.JOptionPane.showMessageDialog(this,
-        "Outbound saved!\nReference: " + refNo
-        + "\nFrom: " + sourceCampus
-        + "\nTo: " + destCampus
-        + "\nRemaining stock: " + (currentStock - quantity)
-        + "\nDate: " + now);
-
-    Item.setText("");
-    Quantity.setText("");
-    PurposeRemarks.setText("");
-    Campus.setSelectedIndex(0);
-
-} catch (Exception e) {
-    javax.swing.JOptionPane.showMessageDialog(this, "Error: " + e.getMessage());
-}
     }//GEN-LAST:event_ConfirmActionPerformed
 
     private String generateItemCodeOut(String itemName) {

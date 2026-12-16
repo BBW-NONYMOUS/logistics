@@ -33,8 +33,8 @@ public final class TransactionPdfReport {
     private static final int TABLE_BOTTOM = HEIGHT - 36;
     private static final int LINE_HEIGHT = 15;
     private static final int CELL_PADDING = 4;
-    private static final int[] COLUMN_WIDTHS = {107, 108, 116, 98, 118};
-    private static final String[] HEADERS = {"DATE", "ITEM", "QUANTITY", "FROM/TO", "PROCESSED BY"};
+    private static final int[] COLUMN_WIDTHS = {100, 90, 96, 60, 108, 93};
+    private static final String[] HEADERS = {"DATE", "REFERENCE", "ITEM", "QTY", "FROM/TO", "PROCESSED BY"};
 
     private static final Font BODY = new Font(Font.SANS_SERIF, Font.PLAIN, 10);
     private static final Font HEADING = BODY.deriveFont(12f);
@@ -46,7 +46,7 @@ public final class TransactionPdfReport {
     public static void save(Path destination, boolean replace, String type, String period,
                             String campusName, TableModel transactions) throws IOException {
         if (transactions.getColumnCount() != COLUMN_WIDTHS.length) {
-            throw new IllegalArgumentException("A transaction report requires five columns.");
+            throw new IllegalArgumentException("A transaction report requires six columns.");
         }
 
         Path target = destination.toAbsolutePath();
@@ -131,7 +131,7 @@ public final class TransactionPdfReport {
         graphics.setFont(HEADING);
         graphics.setStroke(new BasicStroke(0.65f));
 
-        String title = campusName.toUpperCase(Locale.ROOT) + " Monthly Report";
+        String title = campusName.toUpperCase(Locale.ROOT) + " Transaction Report";
         drawCentered(graphics, title, 0, WIDTH, 48);
         String subtitle = type + " report for "
                 + (period == null ? "all months" : "the month of " + period) + ":";
@@ -187,7 +187,7 @@ public final class TransactionPdfReport {
             List<TextLayout> columnLines = cells.get(column);
             for (int line = 0; line < lines && firstLine + line < columnLines.size(); line++) {
                 TextLayout layout = columnLines.get(firstLine + line);
-                float left = column == 2
+                float left = column == 3
                         ? x + COLUMN_WIDTHS[column] - CELL_PADDING - layout.getAdvance()
                         : x + CELL_PADDING;
                 layout.draw(graphics, left, y + CELL_PADDING + 11 + line * LINE_HEIGHT);

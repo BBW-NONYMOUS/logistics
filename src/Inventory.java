@@ -376,7 +376,7 @@ private void updateNavigationButtons(
     }//GEN-LAST:event_OutboundActionPerformed
 
     private void TransactionActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_TransactionActionPerformed
-    Nav.go(this, new Transactionss());
+        Nav.go(this, new Transaction());
     }//GEN-LAST:event_TransactionActionPerformed
 
     private void SuppliesPerCampusActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_SuppliesPerCampusActionPerformed

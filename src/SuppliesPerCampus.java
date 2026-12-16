@@ -347,7 +347,7 @@ private void updateNavigationButtons(
     }//GEN-LAST:event_OutboundActionPerformed
 
     private void TransactionActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_TransactionActionPerformed
-        Nav.go(this, new Transactionss());
+        Nav.go(this, new Transaction());
     }//GEN-LAST:event_TransactionActionPerformed
 
     private void SuppliesPerCampusActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_SuppliesPerCampusActionPerformed
@@ -407,7 +407,7 @@ private void showUserCampus() {
     }
 }
 
-// Kasalukuyang stock = natanggap - ipinadala
+// Current stock is stored in inventory and updated atomically with each movement.
 private void loadSupplies(String campus) {
     jLabel4.setText("Total Supplies in: " + campus);
 
@@ -419,17 +419,11 @@ private void loadSupplies(String campus) {
         }
     };
 
-    String sql = "SELECT i.id, i.name, i.category, "
-           + "SUM(CASE WHEN t.destination_id = c.id THEN t.quantity ELSE 0 END) "
-           + "- SUM(CASE WHEN t.source_id = c.id AND t.type IN ('Outbound','Transfer') "
-           + "           THEN t.quantity ELSE 0 END) AS stock "
-           + "FROM transactions t "
-           + "JOIN locations c ON c.name = ? "
-           + "JOIN items i ON t.item_id = i.id "
-           + "WHERE t.destination_id = c.id OR t.source_id = c.id "
-           + "GROUP BY i.id, i.name, i.category "
-           + "HAVING stock > 0 "
-           + "ORDER BY i.name";
+    String sql = "SELECT i.id, i.name, i.category, v.quantity AS stock "
+           + "FROM inventory v "
+           + "JOIN locations c ON c.id = v.location_id "
+           + "JOIN items i ON i.id = v.item_id "
+           + "WHERE c.name = ? AND v.quantity > 0 ORDER BY i.name";
 
     try (java.sql.Connection con = DBConnection.getConnection();
          java.sql.PreparedStatement ps = con.prepareStatement(sql)) {
